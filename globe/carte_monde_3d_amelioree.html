@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Veille Monde 3D — Plateforme de surveillance mondiale</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: Inter, system-ui, Arial, sans-serif; color: #eef7ff;
+    background: radial-gradient(ellipse at 50% 45%, #102b50 0%, #061326 48%, #020711 100%);
+  }
+  #globeViz { position: absolute; inset: 0; }
+  .panel {
+    background: rgba(5,18,38,.78); border: 1px solid rgba(130,190,255,.2);
+    backdrop-filter: blur(12px); box-shadow: 0 12px 40px rgba(0,0,0,.28); border-radius: 14px;
+  }
+  /* ---------- Barre du haut ---------- */
+  .topbar { position: absolute; z-index: 5; top: 14px; left: 14px; right: 14px; display: flex; gap: 12px; align-items: flex-start; pointer-events: none; }
+  .topbar > * { pointer-events: auto; }
+  .brand { padding: 11px 15px; }
+  .brand strong { display: block; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; }
+  .brand span { display: block; margin-top: 3px; color: #9db9d8; font-size: 11px; }
+  .search { position: relative; flex: 1; max-width: 420px; }
+  .search input {
+    width: 100%; padding: 13px 15px; border-radius: 12px; border: 1px solid rgba(130,190,255,.3);
+    background: rgba(5,18,38,.85); color: #fff; font-size: 13px; outline: none; backdrop-filter: blur(12px);
+  }
+  .search input:focus { border-color: #39a9ff; }
+  #results { position: absolute; top: 46px; left: 0; right: 0; max-height: 300px; overflow: auto; display: none; }
+  #results div { padding: 9px 13px; font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(130,190,255,.1); }
+  #results div:hover { background: rgba(57,169,255,.2); }
+  #results small { color: #8fb0d3; display: block; margin-top: 2px; }
+  .status { margin-left: auto; padding: 9px 13px; font-size: 11px; color: #a9c5e4; line-height: 1.55; min-width: 215px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #777; }
+  .dot.ok { background: #3ddc84; } .dot.err { background: #ff5252; } .dot.load { background: #ffc34d; }
+  #alertBanner {
+    position: absolute; z-index: 6; top: 76px; left: 50%; transform: translateX(-50%); display: none;
+    padding: 9px 16px; border-radius: 10px; background: rgba(150,25,32,.88); border: 1px solid rgba(255,110,110,.6);
+    font-size: 12px; cursor: pointer; max-width: 90vw;
+  }
+  /* ---------- Panneau gauche ---------- */
+  #side { position: absolute; z-index: 4; top: 82px; bottom: 74px; left: 14px; width: 340px; display: flex; flex-direction: column; padding: 14px; gap: 10px; }
+  #side h3 { margin: 0; font-size: 11px; letter-spacing: .12em; color: #9db9d8; text-transform: uppercase; }
+  .types { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; font-size: 12px; }
+  .types label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .types input { accent-color: #39a9ff; }
+  .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .types em { margin-left: auto; font-style: normal; color: #8fb0d3; font-size: 11px; }
+  .row { display: flex; gap: 8px; align-items: center; font-size: 12px; }
+  select { flex: 1; background: rgba(25,67,112,.65); color: #fff; border: 1px solid rgba(145,195,255,.25); border-radius: 8px; padding: 7px; font-size: 12px; }
+  #feed { flex: 1; overflow: auto; margin: 0 -6px; padding: 0 6px; }
+  .ev { padding: 9px 10px; border-radius: 10px; margin-bottom: 6px; background: rgba(20,50,90,.45); border-left: 3px solid #888; cursor: pointer; font-size: 12px; }
+  .ev:hover { background: rgba(43,112,177,.55); }
+  .ev b { display: block; font-size: 12.5px; line-height: 1.3; }
+  .ev small { color: #9db9d8; }
+  .empty { color: #8fb0d3; font-size: 12px; padding: 14px 4px; }
+  #sideToggle { display: none; }
+  /* ---------- Contrôles bas ---------- */
+  .controls { position: absolute; z-index: 4; left: 14px; bottom: 14px; display: flex; gap: 8px; padding: 8px; flex-wrap: wrap; }
+  .layers { position: absolute; z-index: 4; right: 14px; top: 82px; padding: 12px; display: grid; gap: 7px; font-size: 12px; width: 175px; }
+  .layers label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .layers input { accent-color: #39a9ff; }
+  button { border: 1px solid rgba(145,195,255,.25); border-radius: 9px; padding: 9px 12px; background: rgba(25,67,112,.65); color: #eff8ff; cursor: pointer; font-size: 12px; transition: background .2s; }
+  button:hover { background: rgba(43,112,177,.85); }
+  #country { position: absolute; z-index: 4; right: 14px; bottom: 14px; min-width: 150px; padding: 11px 14px; color: #a9c5e4; font-size: 12px; text-align: right; }
+  #country b { display: block; color: #fff; font-size: 14px; margin-top: 3px; }
+  #detail { position: absolute; z-index: 5; right: 14px; bottom: 76px; width: 300px; padding: 14px; display: none; font-size: 12px; line-height: 1.55; }
+  #detail h4 { margin: 0 24px 6px 0; font-size: 14px; }
+  #detail .x { position: absolute; top: 8px; right: 8px; padding: 3px 8px; }
+  #detail a { color: #6fc3ff; }
+  .legend { color: #9db9d8; font-size: 10.5px; margin-top: 4px; line-height: 1.4; }
+  @media (max-width: 800px) {
+    #side { width: auto; right: 14px; top: auto; bottom: 74px; height: 45vh; display: none; }
+    #side.open { display: flex; }
+    #sideToggle { display: inline-block; }
+    .layers, .status { display: none; }
+    #country { display: none; }
+    #detail { right: 14px; left: 14px; width: auto; bottom: calc(45vh + 82px); }
+  }
+</style>
+<style>
+  #boot { position: absolute; z-index: 20; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; font-size: 14px; line-height: 1.6; color: #cfe3f7; pointer-events: none; }
+  #boot.err { pointer-events: auto; }
+  #boot div { max-width: 480px; padding: 18px 22px; border-radius: 14px; background: rgba(5,18,38,.9); border: 1px solid rgba(130,190,255,.3); }
+  #boot.err div { border-color: rgba(255,110,110,.6); }
+</style>
+</head>
+<body>
+<div id="boot"><div>Chargement du globe 3D…</div></div>
+<div id="globeViz"></div>
+
+<div class="topbar">
+  <div class="brand panel"><strong>Veille Monde · 3D</strong><span>Surveillance des événements mondiaux</span></div>
+  <div class="search">
+    <input id="q" type="search" placeholder="Rechercher un pays, une ville, un quartier…" autocomplete="off" />
+    <div id="results" class="panel"></div>
+  </div>
+  <div class="status panel" id="status">Chargement…</div>
+</div>
+<div id="alertBanner"></div>
+
+<aside id="side" class="panel">
+  <h3>Événements signalés</h3>
+  <div class="types" id="types"></div>
+  <div class="row"><span>Période</span>
+    <select id="period"><option value="1">24 heures</option><option value="7" selected>7 jours</option><option value="30">30 jours</option></select>
+  </div>
+  <div class="row"><span>Séismes ≥</span>
+    <select id="minMag"><option value="2.5" selected>M 2.5</option><option value="4">M 4</option><option value="5">M 5</option><option value="6">M 6</option></select>
+  </div>
+  <div id="feed"></div>
+  <div class="legend">Sources : USGS (séismes) et NASA EONET (incendies, volcans, tempêtes, inondations…). Seuls les événements effectivement signalés par ces sources apparaissent : ce n'est pas une détection universelle en temps réel.</div>
+</aside>
+
+<div class="layers panel">
+  <strong>CALQUES</strong>
+  <label><input type="checkbox" id="countryNames" checked> Noms des pays</label>
+  <label><input type="checkbox" id="cityNames" checked> Villes (au zoom)</label>
+  <label><input type="checkbox" id="localityNames" checked> Quartiers / localités</label>
+  <label><input type="checkbox" id="eventLayer" checked> Alertes</label>
+</div>
+
+<div class="controls panel">
+  <button id="sideToggle">Événements</button>
+  <button id="refreshBtn">↻ Actualiser</button>
+  <button id="rotateBtn">Pause rotation</button>
+  <button id="homeBtn">Vue initiale</button>
+  <button id="zoomIn">＋</button>
+  <button id="zoomOut">－</button>
+</div>
+<div id="detail" class="panel"></div>
+<div id="country" class="panel">Pays survolé<b>—</b></div>
+
+<script>
+/* ============ Chargement des bibliothèques (avec CDN de secours) ============ */
+const CDNS = ['https://unpkg.com/', 'https://cdn.jsdelivr.net/npm/'];
+let CDN = CDNS[0];
+function loadScript(path) {
+  return new Promise((resolve, reject) => {
+    let i = 0;
+    (function next() {
+      if (i >= CDNS.length) return reject(new Error('Impossible de charger ' + path));
+      const base = CDNS[i++], s = document.createElement('script');
+      s.src = base + path;
+      s.onload = () => { CDN = base; resolve(); };
+      s.onerror = () => { s.remove(); next(); };
+      document.head.appendChild(s);
+    })();
+  });
+}
+function bootError(msg) {
+  const b = document.getElementById('boot'); b.className = 'err';
+  b.innerHTML = '<div><b>Le globe n\'a pas pu s\'afficher</b><br>' + msg +
+    '<br><br>Vérifiez votre connexion Internet, désactivez temporairement le blocage de scripts de l\'antivirus/pare-feu pour ce fichier, ou ouvrez-le dans Chrome/Edge (touche F12 → onglet Console pour le détail).</div>';
+}
+loadScript('globe.gl').then(() => loadScript('topojson-client@3'))
+  .then(() => { try { start(); document.getElementById('boot').remove(); } catch (e) { console.error(e); bootError(String(e.message || e)); } })
+  .catch(e => bootError(String(e.message || e)));
+
+function start() {
+/* ============ Configuration ============ */
+const TYPES = {
+  quake:   { label: 'Séismes',    color: '#ff4545' },
+  fire:    { label: 'Incendies',  color: '#ff9f1c' },
+  volcano: { label: 'Volcans',    color: '#e04bff' },
+  storm:   { label: 'Tempêtes',   color: '#35d0ff' },
+  flood:   { label: 'Inondations',color: '#5b86ff' },
+  other:   { label: 'Autres',     color: '#ffd84d' }
+};
+const EONET_MAP = { wildfires:'fire', volcanoes:'volcano', severeStorms:'storm', floods:'flood' };
+const REFRESH_MS = 5 * 60 * 1000;
+const HOME = { lat: 15, lng: 5, altitude: 2.25 };
+
+const state = { events: [], types: {}, period: 7, minMag: 2.5, pin: null, selected: null, nextRefresh: 0, src: { usgs: 'load', eonet: 'load', osm: 'idle' } };
+Object.keys(TYPES).forEach(k => state.types[k] = true);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hexRgb = h => [1,3,5].map(i => parseInt(h.substr(i,2),16));
+function ago(ts) {
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `il y a ${h} h`;
+  return `il y a ${Math.round(h / 24)} j`;
+}
+
+/* ============ Globe ============ */
+const globe = Globe()($('globeViz'))
+  .globeImageUrl(CDN + 'three-globe/example/img/earth-blue-marble.jpg')
+  .bumpImageUrl(CDN + 'three-globe/example/img/earth-topology.png')
+  .backgroundColor('rgba(0,0,0,0)')
+  .atmosphereColor('#55aaff').atmosphereAltitude(0.19)
+  .polygonAltitude(0.006)
+  .polygonCapColor(() => 'rgba(42,155,220,0.10)')
+  .polygonSideColor(() => 'rgba(30,115,180,0.15)')
+  .polygonStrokeColor(() => 'rgba(180,225,255,0.5)')
+  .polygonLabel(({ properties: p }) => `<b>${esc(p.name || 'Pays')}</b>`)
+  .onPolygonHover(poly => {
+    $('country').innerHTML = `Pays survolé<b>${esc(poly ? poly.properties.name : '—')}</b>`;
+    globe.polygonCapColor(d => d === poly ? 'rgba(255,190,70,0.4)' : 'rgba(42,155,220,0.10)');
+  })
+  // Points : événements
+  .pointLat('lat').pointLng('lng')
+  .pointColor(d => d.type === 'pin' ? '#ffffff' : TYPES[d.type].color)
+  .pointAltitude(d => d.alt).pointRadius(d => d.r)
+  .pointLabel(d => `<b>${esc(d.title)}</b><br/>${esc(d.sub || '')}`)
+  .onPointClick(d => selectEvent(d, true))
+  // Anneaux animés
+  .ringLat('lat').ringLng('lng')
+  .ringColor(d => { const [r,g,b] = hexRgb(TYPES[d.type].color); return t => `rgba(${r},${g},${b},${1 - t})`; })
+  .ringMaxRadius(d => d.type === 'quake' ? 2 + (d.mag || 4) * 0.7 : 3.5)
+  .ringPropagationSpeed(2).ringRepeatPeriod(1100)
+  // Étiquettes
+  .labelLat('lat').labelLng('lng').labelText('text')
+  .labelSize(d => d.kind === 'country' ? 0.75 : d.kind === 'city' ? 0.5 : 0.34)
+  .labelDotRadius(d => d.kind === 'country' ? 0 : 0.15)
+  .labelColor(d => d.kind === 'country' ? 'rgba(225,242,255,.9)' : d.kind === 'city' ? '#ffffff' : '#ffd58a')
+  .labelAltitude(0.012).labelResolution(2);
+
+globe.controls().autoRotate = true;
+globe.controls().autoRotateSpeed = 0.4;
+globe.controls().enableDamping = true;
+globe.pointOfView(HOME);
+
+/* ============ Pays ============ */
+let countryLabels = [];
+fetch(CDN + 'world-atlas@2/countries-110m.json').then(r => r.json()).then(world => {
+  const feats = topojson.feature(world, world.objects.countries).features;
+  globe.polygonsData(feats);
+  countryLabels = feats.map(f => {
+    const pts = []; (function walk(v){ typeof v[0] === 'number' ? pts.push(v) : v.forEach(walk); })(f.geometry.coordinates);
+    if (!pts.length) return null;
+    return { lat: pts.reduce((s,p)=>s+p[1],0)/pts.length, lng: pts.reduce((s,p)=>s+p[0],0)/pts.length, text: f.properties.name || 'Pays', kind: 'country' };
+  }).filter(Boolean);
+  refreshLabels();
+}).catch(e => console.error('Frontières indisponibles', e));
+
+/* ============ Villes / localités ============ */
+const cities = [
+  ['Cotonou',6.37,2.39],['Porto-Novo',6.50,2.63],['Lagos',6.52,3.38],['Accra',5.56,-0.20],['Abidjan',5.36,-4.01],
+  ['Dakar',14.72,-17.47],['Nairobi',-1.29,36.82],['Le Caire',30.04,31.24],['Johannesburg',-26.20,28.04],
+  ['Paris',48.86,2.35],['Londres',51.51,-0.13],['New York',40.71,-74.01],['Los Angeles',34.05,-118.24],
+  ['São Paulo',-23.55,-46.63],['Tokyo',35.68,139.69],['Pékin',39.90,116.40],['Mumbai',19.08,72.88],
+  ['Sydney',-33.87,151.21],['Moscou',55.75,37.62],['Istanbul',41.01,28.98],['Mexico',19.43,-99.13]
+].map(([text,lat,lng]) => ({ text, lat, lng, kind: 'city' }));
+let osmLabels = [];
+
+function refreshLabels() {
+  const alt = globe.pointOfView().altitude, out = [];
+  if ($('countryNames').checked && alt < 3.4) out.push(...countryLabels);
+  if ($('cityNames').checked) {
+    if (alt < 1.85) out.push(...cities);
+    out.push(...osmLabels.filter(l => l.kind === 'city'));
+  }
+  if ($('localityNames').checked) out.push(...osmLabels.filter(l => l.kind === 'locality'));
+  globe.labelsData(out);
+}
+
+let osmTimer, osmKey = '';
+function scheduleOsm() { clearTimeout(osmTimer); osmTimer = setTimeout(loadOsm, 900); }
+async function loadOsm() {
+  const pov = globe.pointOfView();
+  if (pov.altitude > 0.9 || !($('cityNames').checked || $('localityNames').checked)) { osmLabels = []; osmKey = ''; refreshLabels(); return; }
+  const half = Math.max(0.25, pov.altitude * 9);
+  const filt = pov.altitude < 0.25 ? 'city|town|village|suburb|neighbourhood|quarter' : pov.altitude < 0.5 ? 'city|town|village|suburb' : 'city|town';
+  const key = [Math.round(pov.lat*4), Math.round(pov.lng*4), filt, half.toFixed(1)].join('|');
+  if (key === osmKey) return;
+  const k = Math.cos(pov.lat * Math.PI / 180) || 0.1;
+  const s = pov.lat - half, n = pov.lat + half, w = pov.lng - half / k, e = pov.lng + half / k;
+  const q = `[out:json][timeout:20];node["place"~"^(${filt})$"]["name"](${s.toFixed(3)},${w.toFixed(3)},${n.toFixed(3)},${e.toFixed(3)});out 250;`;
+  state.src.osm = 'load'; renderStatus();
+  try {
+    const r = await fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q));
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    osmLabels = j.elements.map(el => ({
+      text: el.tags['name:fr'] || el.tags.name, lat: el.lat, lng: el.lon,
+      kind: /^(city|town)$/.test(el.tags.place) ? 'city' : 'locality'
+    }));
+    osmKey = key; state.src.osm = 'ok';
+  } catch (err) { state.src.osm = 'err'; console.warn('Overpass', err); }
+  renderStatus(); refreshLabels();
+}
+globe.onZoom(() => { refreshLabels(); scheduleOsm(); });
+
+/* ============ Sources de données ============ */
+async function fetchQuakes() {
+  const feed = state.period === 1 ? '2.5_day' : state.period === 7 ? '2.5_week' : '2.5_month';
+  const r = await fetch(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feed}.geojson`);
+  if (!r.ok) throw new Error('USGS ' + r.status);
+  const j = await r.json();
+  return j.features.filter(f => f.geometry && f.properties.mag != null).map(f => {
+    const p = f.properties, [lng, lat, depth] = f.geometry.coordinates;
+    return { id: 'q' + f.id, type: 'quake', lat, lng, time: p.time, mag: p.mag, title: p.title || `M ${p.mag}`,
+      sub: `Magnitude ${p.mag.toFixed(1)} · profondeur ${Math.round(depth)} km`, url: p.url, source: 'USGS',
+      tsunami: !!p.tsunami };
+  });
+}
+function centroid(geom) {
+  if (geom.type === 'Point') return geom.coordinates;
+  const pts = []; (function walk(v){ typeof v[0] === 'number' ? pts.push(v) : v.forEach(walk); })(geom.coordinates);
+  if (!pts.length) return null;
+  return [pts.reduce((s,p)=>s+p[0],0)/pts.length, pts.reduce((s,p)=>s+p[1],0)/pts.length];
+}
+async function fetchEonet() {
+  const r = await fetch(`https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=${state.period}&limit=600`);
+  if (!r.ok) throw new Error('EONET ' + r.status);
+  const j = await r.json();
+  const out = [];
+  for (const ev of j.events) {
+    const g = ev.geometry && ev.geometry[ev.geometry.length - 1]; if (!g) continue;
+    const c = centroid(g); if (!c) continue;
+    const catId = ev.categories && ev.categories[0] ? ev.categories[0].id : 'other';
+    const catTitle = ev.categories && ev.categories[0] ? ev.categories[0].title : 'Événement';
+    out.push({ id: 'e' + ev.id, type: EONET_MAP[catId] || 'other', lat: c[1], lng: c[0], time: Date.parse(g.date),
+      title: ev.title, sub: catTitle + (g.magnitudeValue ? ` · ${g.magnitudeValue} ${g.magnitudeUnit || ''}` : ''),
+      url: (ev.sources && ev.sources[0] && ev.sources[0].url) || ev.link, source: 'NASA EONET', cat: catTitle });
+  }
+  return out;
+}
+
+let loading = false;
+async function loadData() {
+  if (loading) return; loading = true;
+  state.src.usgs = state.src.eonet = 'load'; renderStatus();
+  const [q, e] = await Promise.allSettled([fetchQuakes(), fetchEonet()]);
+  state.src.usgs = q.status === 'fulfilled' ? 'ok' : 'err';
+  state.src.eonet = e.status === 'fulfilled' ? 'ok' : 'err';
+  if (q.status === 'rejected') console.warn(q.reason);
+  if (e.status === 'rejected') console.warn(e.reason);
+  const prev = state.events;
+  // Si une source échoue, on garde ses anciennes données plutôt que de les perdre
+  const keepQ = q.status === 'rejected' ? prev.filter(x => x.type === 'quake') : [];
+  const keepE = e.status === 'rejected' ? prev.filter(x => x.type !== 'quake') : [];
+  state.events = [...(q.value || []), ...(e.value || []), ...keepQ, ...keepE]
+    .map(ev => { ev.alt = 0.03; ev.r = 0.28; if (ev.type === 'quake') { ev.r = 0.1 + ev.mag * 0.045; ev.alt = 0.01 + Math.max(0, ev.mag - 2) * 0.012; } return ev; });
+  state.nextRefresh = Date.now() + REFRESH_MS;
+  state.lastUpdate = Date.now();
+  loading = false;
+  renderAll(); checkAlerts();
+}
+
+/* ============ Rendu ============ */
+function visibleEvents() {
+  return state.events.filter(e => state.types[e.type] && (e.type !== 'quake' || e.mag >= state.minMag))
+    .sort((a, b) => b.time - a.time);
+}
+function renderAll() { renderGlobe(); renderTypes(); renderFeed(); renderStatus(); }
+
+function renderGlobe() {
+  const on = $('eventLayer').checked, vis = on ? visibleEvents() : [];
+  const data = state.pin ? vis.concat([state.pin]) : vis;
+  globe.pointsData(data);
+  const now = Date.now();
+  globe.ringsData(vis.filter(e => (e.type === 'quake' ? e.mag >= 5 : now - e.time < 3 * 864e5)).slice(0, 150));
+}
+function renderTypes() {
+  const counts = {}; state.events.forEach(e => { if (e.type !== 'quake' || e.mag >= state.minMag) counts[e.type] = (counts[e.type] || 0) + 1; });
+  $('types').innerHTML = Object.entries(TYPES).map(([k, t]) =>
+    `<label><input type="checkbox" data-t="${k}" ${state.types[k] ? 'checked' : ''}><span class="sw" style="background:${t.color}"></span>${t.label}<em>${counts[k] || 0}</em></label>`).join('');
+  $('types').querySelectorAll('input').forEach(i => i.onchange = () => { state.types[i.dataset.t] = i.checked; renderGlobe(); renderFeed(); });
+}
+function renderFeed() {
+  const list = visibleEvents();
+  if (!list.length) { $('feed').innerHTML = `<div class="empty">${state.events.length ? 'Aucun événement avec ces filtres.' : 'Chargement des événements…'}</div>`; return; }
+  $('feed').innerHTML = list.slice(0, 250).map((e, i) =>
+    `<div class="ev" data-i="${i}" style="border-left-color:${TYPES[e.type].color}"><b>${esc(e.title)}</b><small>${esc(e.sub)} · ${ago(e.time)}</small></div>`).join('');
+  $('feed').querySelectorAll('.ev').forEach(el => el.onclick = () => selectEvent(list[+el.dataset.i], true));
+}
+function renderStatus() {
+  const d = s => `<span class="dot ${s === 'ok' ? 'ok' : s === 'err' ? 'err' : s === 'load' ? 'load' : ''}"></span>`;
+  const secs = Math.max(0, Math.round((state.nextRefresh - Date.now()) / 1000));
+  const cd = state.nextRefresh ? `${Math.floor(secs/60)}:${String(secs%60).padStart(2,'0')}` : '—';
+  $('status').innerHTML =
+    `${d(state.src.usgs)}USGS &nbsp; ${d(state.src.eonet)}NASA EONET &nbsp; ${d(state.src.osm)}OSM<br>` +
+    `${visibleEvents().length} événements affichés<br>` +
+    `Mise à jour : ${state.lastUpdate ? new Date(state.lastUpdate).toLocaleTimeString('fr-FR') : '—'} · prochaine dans ${cd}`;
+}
+setInterval(() => { renderStatus(); if (state.nextRefresh && Date.now() >= state.nextRefresh) loadData(); }, 1000);
+
+function selectEvent(e, fly) {
+  state.selected = e;
+  if (fly) { globe.controls().autoRotate = false; setRotateBtn(false); globe.pointOfView({ lat: e.lat, lng: e.lng, altitude: 0.9 }, 1200); }
+  if (e.type === 'pin') return;
+  $('detail').style.display = 'block';
+  $('detail').innerHTML = `<button class="x" id="closeDetail">✕</button>
+    <h4>${esc(e.title)}</h4>
+    <span class="sw" style="background:${TYPES[e.type].color}"></span> ${TYPES[e.type].label}<br>
+    ${esc(e.sub)}<br>
+    ${new Date(e.time).toLocaleString('fr-FR')} (${ago(e.time)})<br>
+    Lat ${e.lat.toFixed(3)}, Lon ${e.lng.toFixed(3)}${e.tsunami ? '<br><b>⚠ Alerte tsunami associée</b>' : ''}<br>
+    Source : ${esc(e.source)}${/^https?:\/\//.test(e.url || '') ? ` · <a href="${esc(e.url)}" target="_blank" rel="noopener">détails</a>` : ''}`;
+  $('closeDetail').onclick = () => { $('detail').style.display = 'none'; };
+}
+function checkAlerts() {
+  const now = Date.now();
+  const big = state.events.filter(e => e.type === 'quake' && e.mag >= 6 && now - e.time < 864e5).sort((a, b) => b.mag - a.mag)[0];
+  const b = $('alertBanner');
+  if (!big) { b.style.display = 'none'; return; }
+  b.style.display = 'block';
+  b.textContent = `⚠ Séisme majeur (24 h) : ${big.title} — cliquer pour voir`;
+  b.onclick = () => selectEvent(big, true);
+}
+
+/* ============ Recherche ============ */
+let searchTimer;
+$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(doSearch, 450); });
+document.addEventListener('click', e => { if (!e.target.closest('.search')) $('results').style.display = 'none'; });
+async function doSearch() {
+  const q = $('q').value.trim(), box = $('results');
+  if (q.length < 2) { box.style.display = 'none'; return; }
+  const ql = q.toLowerCase(), items = [];
+  countryLabels.filter(c => c.text.toLowerCase().includes(ql)).slice(0, 3)
+    .forEach(c => items.push({ name: c.text, sub: 'Pays', lat: c.lat, lng: c.lng, alt: 1.0 }));
+  state.events.filter(ev => ev.title.toLowerCase().includes(ql)).slice(0, 3)
+    .forEach(ev => items.push({ name: ev.title, sub: 'Événement · ' + TYPES[ev.type].label, ev }));
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=fr&q=' + encodeURIComponent(q));
+    const j = await r.json();
+    j.forEach(p => {
+      const bb = p.boundingbox.map(Number), span = Math.max(Math.abs(bb[1]-bb[0]), Math.abs(bb[3]-bb[2]));
+      items.push({ name: p.display_name, sub: p.type, lat: +p.lat, lng: +p.lon, alt: Math.min(2.2, Math.max(0.06, span / 25 + 0.05)) });
+    });
+  } catch (err) { console.warn('Nominatim', err); }
+  if ($('q').value.trim() !== q) return;
+  box.innerHTML = items.length ? '' : '<div>Aucun résultat</div>';
+  items.forEach(it => {
+    const d = document.createElement('div'); d.innerHTML = `${esc(it.name)}<small>${esc(it.sub)}</small>`;
+    d.onclick = () => {
+      box.style.display = 'none'; globe.controls().autoRotate = false; setRotateBtn(false);
+      if (it.ev) { selectEvent(it.ev, true); return; }
+      state.pin = { type: 'pin', lat: it.lat, lng: it.lng, title: it.name, alt: 0.05, r: 0.25 };
+      renderGlobe(); globe.pointOfView({ lat: it.lat, lng: it.lng, altitude: it.alt }, 1500);
+    };
+    box.appendChild(d);
+  });
+  box.style.display = 'block';
+}
+
+/* ============ Contrôles ============ */
+function setRotateBtn(on) { $('rotateBtn').textContent = on ? 'Pause rotation' : 'Reprendre rotation'; }
+$('rotateBtn').onclick = () => { const on = !globe.controls().autoRotate; globe.controls().autoRotate = on; setRotateBtn(on); };
+$('homeBtn').onclick = () => { state.pin = null; renderGlobe(); globe.pointOfView(HOME, 1000); };
+$('zoomIn').onclick = () => { const p = globe.pointOfView(); globe.pointOfView({ ...p, altitude: Math.max(0.05, p.altitude * 0.7) }, 350); };
+$('zoomOut').onclick = () => { const p = globe.pointOfView(); globe.pointOfView({ ...p, altitude: Math.min(5, p.altitude * 1.4) }, 350); };
+$('refreshBtn').onclick = loadData;
+$('sideToggle').onclick = () => $('side').classList.toggle('open');
+$('period').onchange = e => { state.period = +e.target.value; loadData(); };
+$('minMag').onchange = e => { state.minMag = +e.target.value; renderAll(); };
+['countryNames','cityNames','localityNames'].forEach(id => $(id).addEventListener('change', () => { osmKey = ''; refreshLabels(); scheduleOsm(); }));
+$('eventLayer').addEventListener('change', renderGlobe);
+window.addEventListener('resize', () => globe.width(innerWidth).height(innerHeight));
+
+renderTypes(); refreshLabels(); loadData();
+}
+</script>
+</body>
+</html>
